@@ -3,6 +3,7 @@ import { attendanceFetch as fetch, hasAttendanceInvite, clearAttendanceInvite, g
 import GoogleAttendanceButton from './GoogleAttendanceButton';
 import { loadFaceApi } from './faceApiLoader';
 import FaceScanModalCapture, { preloadFaceBiometrics, ensureFaceModelsLoaded } from './FaceScanModalCapture';
+import { ChristmasLogoHat, ChristmasSnowfall, isChristmasSeason } from '../../components/common/ChristmasAccent';
 
 import { 
   Building2, 
@@ -2097,30 +2098,36 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
       }}
     >
       
+      {/* Gentle auto-expiring Christmas snowfall (December only) */}
+      <ChristmasSnowfall isDark={isDarkMode} density="light" />
+
       {/* TOP NAV BAR - PAY SLIP PRO STYLE */}
       <header className="sticky top-0 z-40 w-full flex h-14 sm:h-16 items-center justify-between border-b border-neutral-200/80 dark:border-neutral-800 bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 shadow-sm transition-colors">
         <div className="w-full flex items-center justify-between gap-3">
           
           {/* BRAND LOGO & TITLE */}
-          <div className="flex items-center gap-3 shrink-0">
-            {companyInfo.company_logo ? (
-              <img 
-                src={companyInfo.company_logo} 
-                alt={`${companyInfo.company_name || 'Company'} Logo`} 
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                  const fb = document.getElementById('company-header-fallback-logo');
-                  if (fb) fb.style.display = 'flex';
-                }}
-                className="w-9 h-9 rounded-xl object-contain bg-white dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 p-1 shadow-sm shrink-0"
-              />
-            ) : null}
-            <div 
-              id="company-header-fallback-logo"
-              style={{ display: companyInfo.company_logo ? 'none' : 'flex' }}
-              className="w-9 h-9 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 items-center justify-center shadow-sm shrink-0 overflow-hidden p-0.5"
-            >
-              <img src="/biometric-favicon.png" alt="Portal Icon" className="w-full h-full object-contain" />
+          <div className="flex items-center gap-3 shrink-0 overflow-visible">
+            <div className="relative overflow-visible shrink-0 flex items-center justify-center">
+              {companyInfo.company_logo ? (
+                <img 
+                  src={companyInfo.company_logo} 
+                  alt={`${companyInfo.company_name || 'Company'} Logo`} 
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    const fb = document.getElementById('company-header-fallback-logo');
+                    if (fb) fb.style.display = 'flex';
+                  }}
+                  className="w-9 h-9 rounded-xl object-contain bg-white dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 p-1 shadow-sm shrink-0"
+                />
+              ) : null}
+              <div 
+                id="company-header-fallback-logo"
+                style={{ display: companyInfo.company_logo ? 'none' : 'flex' }}
+                className="w-9 h-9 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 items-center justify-center shadow-sm shrink-0 overflow-hidden p-0.5"
+              >
+                <img src="/biometric-favicon.png" alt="Portal Icon" className="w-full h-full object-contain" />
+              </div>
+              <ChristmasLogoHat />
             </div>
             <div className="flex flex-col min-w-0">
               <h1 className="m-0 text-sm sm:text-base font-bold tracking-tight text-neutral-900 dark:text-white leading-tight truncate">
@@ -4694,6 +4701,24 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
             </div>
 
             <h3 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: theme.textPrimary }}>{modalData.message}</h3>
+            {isChristmasSeason() && (
+              <div style={{
+                marginTop: '8px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 12px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: '700',
+                backgroundColor: isDarkMode ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+                color: isDarkMode ? '#FCA5A5' : '#B91C1C',
+                border: isDarkMode ? '1px solid rgba(248, 113, 113, 0.35)' : '1px solid #FECACA',
+              }}>
+                <span>🎄</span>
+                <span>Merry Christmas & Happy Holidays!</span>
+              </div>
+            )}
             <p style={{ margin: '6px 0 18px 0', fontSize: '13px', color: theme.textSecondary }}>
               Verified for <strong style={{ color: theme.textPrimary }}>{modalData.employeeName}</strong> ({modalData.empId})
             </p>
