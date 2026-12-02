@@ -24,14 +24,21 @@ export const ChristmasLogoHat: React.FC<ChristmasLogoHatProps> = ({
 }) => {
   if (!isChristmasSeason()) return null;
 
-  const dims = size === 'xs' ? 'w-5 h-5 -top-2.5 -right-2' : 'w-5.5 h-5.5 -top-2.5 -right-2';
+  const dims = size === 'xs' ? 'w-5 h-5 -top-2.5 -right-2' : 'w-6 h-6 -top-3 -right-2.5';
 
   return (
     <span
-      className={`pointer-events-none select-none absolute z-20 inline-flex items-center justify-center rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.35)] ${dims} ${className}`}
+      className={`pointer-events-none select-none absolute z-20 inline-flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.4)] ${dims} ${className}`}
+      style={{ animation: 'payslip-hat-sway 2.8s ease-in-out infinite' }}
       title="Merry Christmas & Happy Holidays!"
       aria-hidden="true"
     >
+      <style>{`
+        @keyframes payslip-hat-sway {
+          0%, 100% { transform: rotate(10deg) translateY(0px); }
+          50% { transform: rotate(18deg) translateY(-1.5px); }
+        }
+      `}</style>
       <svg viewBox="0 0 32 32" fill="none" className="w-full h-full">
         {/* Red curved hat body */}
         <path
@@ -80,20 +87,20 @@ interface ChristmasSnowfallProps {
 }
 
 const SNOWFLAKES = [
-  { left: '4%', delay: '0s', duration: '11s', size: 11, opacity: 0.55 },
-  { left: '12%', delay: '-3s', duration: '14s', size: 14, opacity: 0.45 },
-  { left: '21%', delay: '-7s', duration: '12s', size: 10, opacity: 0.6 },
-  { left: '30%', delay: '-2s', duration: '15s', size: 13, opacity: 0.4 },
-  { left: '41%', delay: '-9s', duration: '10.5s', size: 11, opacity: 0.55 },
-  { left: '52%', delay: '-4s', duration: '13s', size: 15, opacity: 0.42 },
-  { left: '63%', delay: '-6s', duration: '11.5s', size: 10, opacity: 0.6 },
-  { left: '72%', delay: '-1s', duration: '14.5s', size: 13, opacity: 0.45 },
-  { left: '82%', delay: '-8s', duration: '12.5s', size: 12, opacity: 0.55 },
-  { left: '91%', delay: '-5s', duration: '10s', size: 11, opacity: 0.5 },
-  { left: '17%', delay: '-10s', duration: '16s', size: 9, opacity: 0.38 },
-  { left: '46%', delay: '-11s', duration: '15.5s', size: 9, opacity: 0.4 },
-  { left: '77%', delay: '-12s', duration: '13.5s', size: 10, opacity: 0.45 },
-  { left: '96%', delay: '-2.5s', duration: '12s', size: 12, opacity: 0.5 },
+  { left: '4%', delay: '0s', duration: '11s', size: 14, opacity: 0.75 },
+  { left: '12%', delay: '-3s', duration: '14s', size: 17, opacity: 0.65 },
+  { left: '21%', delay: '-7s', duration: '12s', size: 13, opacity: 0.8 },
+  { left: '30%', delay: '-2s', duration: '15s', size: 16, opacity: 0.6 },
+  { left: '41%', delay: '-9s', duration: '10.5s', size: 14, opacity: 0.75 },
+  { left: '52%', delay: '-4s', duration: '13s', size: 18, opacity: 0.62 },
+  { left: '63%', delay: '-6s', duration: '11.5s', size: 13, opacity: 0.8 },
+  { left: '72%', delay: '-1s', duration: '14.5s', size: 16, opacity: 0.65 },
+  { left: '82%', delay: '-8s', duration: '12.5s', size: 15, opacity: 0.75 },
+  { left: '91%', delay: '-5s', duration: '10s', size: 14, opacity: 0.7 },
+  { left: '17%', delay: '-10s', duration: '16s', size: 12, opacity: 0.58 },
+  { left: '46%', delay: '-11s', duration: '15.5s', size: 12, opacity: 0.6 },
+  { left: '77%', delay: '-12s', duration: '13.5s', size: 13, opacity: 0.65 },
+  { left: '96%', delay: '-2.5s', duration: '12s', size: 15, opacity: 0.7 },
 ];
 
 /**
