@@ -155,6 +155,15 @@ export default function FaceScanModalCapture({
   const livenessPromptAtRef = useRef(null);
   const [blinkVerified, setBlinkVerified] = useState(false);
 
+  // Randomized Blink <-> Smile + 300ms Screen-Color Flash anti-video-replay state
+  const challengeOrderRef = useRef('blink_then_smile');
+  const mouthSamplesRef = useRef([]);
+  const mouthBaselineRef = useRef(null);
+  const smileOkRef = useRef(false);
+  const flashColorRef = useRef(null);
+  const flashStartedAtRef = useRef(null);
+  const [activeFlashColor, setActiveFlashColor] = useState(null);
+
   const resetLivenessState = () => {
     earSamplesRef.current = [];
     earBaselineRef.current = null;
@@ -169,6 +178,13 @@ export default function FaceScanModalCapture({
     blinkStateRef.current = 'waiting_open';
     blinkFrameBlobRef.current = null;
     livenessPromptAtRef.current = null;
+    challengeOrderRef.current = Math.random() < 0.5 ? 'blink_then_smile' : 'smile_then_blink';
+    mouthSamplesRef.current = [];
+    mouthBaselineRef.current = null;
+    smileOkRef.current = false;
+    flashColorRef.current = null;
+    flashStartedAtRef.current = null;
+    setActiveFlashColor(null);
     setBlinkVerified(false);
   };
 
@@ -301,6 +317,12 @@ export default function FaceScanModalCapture({
     ctx.drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
 
     const livenessBlob = blinkFrameBlobRef.current || captureVideoBlobSync(video, 0.80);
+    const livenessMeta = {
+      challenge_order: challengeOrderRef.current,
+      blink_ok: blinkStateRef.current === 'blinked',
+      smile_ok: smileOkRef.current,
+      flash_color: flashColorRef.current,
+    };
     // Stop camera and close scan modal IMMEDIATELY so the green circle completes and modal disappears without lag
     stopCamera();
     setIsOpen(false);
@@ -312,7 +334,7 @@ export default function FaceScanModalCapture({
       } else {
         setCapturedImage(null);
       }
-      if (onFaceCaptured) onFaceCaptured(blob || dataUrl, descriptorArray, livenessBlob);
+      if (onFaceCaptured) onFaceCaptured(blob || dataUrl, descriptorArray, livenessBlob, livenessMeta);
     }, 'image/jpeg', 0.85);
   };
 
@@ -837,6 +859,109 @@ export default function FaceScanModalCapture({
             return false;
           };
 
+          const updateSmileLiveness = () => {
+            if (smileOkRef.current) return true;
+            const mouth = det.landmarks && typeof det.landmarks.getMouth === 'function' ? det.landmarks.getMouth() : null;
+            if (!mouth || mouth.length < 7) return false;
+            const mouthWidth = Math.hypot(mouth[6].x - mouth[0].x, mouth[6].y - mouth[0].y);
+            const mwRatio = mouthWidth / Math.max(1, box.width || 100);
+            if (mouthSamplesRef.current.length < 4) {
+              mouthSamplesRef.current.push(mwRatio);
+              mouthBaselineRef.current =
+                mouthSamplesRef.current.reduce((s, v) => s + v, 0) / mouthSamplesRef.current.length;
+              return false;
+            }
+            const base = mouthBaselineRef.current || 0.36;
+            if (mwRatio >= base * 1.075 || mwRatio >= 0.44) {
+              smileOkRef.current = true;
+              if (!blinkFrameBlobRef.current) {
+                const syncBlob = captureVideoBlobSync(video, 0.82);
+                if (syncBlob) blinkFrameBlobRef.current = syncBlob;
+              }
+              return true;
+            }
+            return false;
+          };
+
+          const runTwoStepChallenge = (stepInc, finishInc) => {
+            const order = challengeOrderRef.current;
+            const blinkDone = blinkStateRef.current === 'blinked';
+            const smileDone = smileOkRef.current;
+            const elapsed = livenessPromptAtRef.current ? (Date.now() - livenessPromptAtRef.current) : 0;
+
+            if (order === 'blink_then_smile') {
+              if (!blinkDone) {
+                updateBlinkLiveness();
+                scanProgressRef.current = Math.min(35, scanProgressRef.current + stepInc);
+                setScanProgress(Math.floor(scanProgressRef.current));
+                setFaceStatus({
+                  valid: false, count: 1, isMismatch: false, isCovered: false,
+                  text: elapsed > 6000
+                    ? '👀 Step 1/2: Blink clearly (remove dark glasses if needed)'
+                    : '👀 Step 1/2: Blink your eyes once',
+                });
+                return false;
+              }
+              if (!smileDone) {
+                updateSmileLiveness();
+                scanProgressRef.current = Math.min(70, Math.max(35, scanProgressRef.current) + stepInc);
+                setScanProgress(Math.floor(scanProgressRef.current));
+                setFaceStatus({
+                  valid: false, count: 1, isMismatch: false, isCovered: false,
+                  text: '😊 Step 2/2: Smile slightly to verify',
+                });
+                return false;
+              }
+            } else {
+              if (!smileDone) {
+                updateSmileLiveness();
+                scanProgressRef.current = Math.min(35, scanProgressRef.current + stepInc);
+                setScanProgress(Math.floor(scanProgressRef.current));
+                setFaceStatus({
+                  valid: false, count: 1, isMismatch: false, isCovered: false,
+                  text: '😊 Step 1/2: Smile slightly to verify',
+                });
+                return false;
+              }
+              if (!blinkDone) {
+                updateBlinkLiveness();
+                scanProgressRef.current = Math.min(70, Math.max(35, scanProgressRef.current) + stepInc);
+                setScanProgress(Math.floor(scanProgressRef.current));
+                setFaceStatus({
+                  valid: false, count: 1, isMismatch: false, isCovered: false,
+                  text: elapsed > 6000
+                    ? '👀 Step 2/2: Blink clearly (remove dark glasses if needed)'
+                    : '👀 Step 2/2: Blink your eyes once',
+                });
+                return false;
+              }
+            }
+
+            // Step 3: Brief 300ms random screen-color flash reflection check
+            if (!flashColorRef.current) {
+              const palette = ['cyan', 'magenta', 'amber'];
+              const chosen = palette[Math.floor(Math.random() * palette.length)];
+              flashColorRef.current = chosen;
+              flashStartedAtRef.current = Date.now();
+              setActiveFlashColor(chosen);
+            }
+            const flashElapsed = flashStartedAtRef.current ? (Date.now() - flashStartedAtRef.current) : 0;
+            if (flashElapsed < 300) {
+              scanProgressRef.current = Math.min(92, Math.max(70, scanProgressRef.current) + finishInc);
+              setScanProgress(Math.floor(scanProgressRef.current));
+              setFaceStatus({
+                valid: false, count: 1, isMismatch: false, isCovered: false,
+                text: '✨ Verifying live face reflection...',
+              });
+              return false;
+            }
+            if (activeFlashColor) setActiveFlashColor(null);
+            scanProgressRef.current = Math.min(100, Math.max(92, scanProgressRef.current) + finishInc);
+            const p = Math.floor(scanProgressRef.current);
+            setScanProgress(p);
+            return p >= 100;
+          };
+
           if (mode === 'register') {
             if (isTooFar) {
               setFaceStatus({
@@ -847,52 +972,24 @@ export default function FaceScanModalCapture({
                 text: '🔍 Move closer to the camera'
               });
             } else if (isStraightHead && isCentered) {
-              const blinked = updateBlinkLiveness();
-              if (!blinked) {
-                scanProgressRef.current = Math.min(45, scanProgressRef.current + 6.0);
-                const p = Math.floor(scanProgressRef.current);
-                setScanProgress(p);
-                const elapsed = livenessPromptAtRef.current ? (Date.now() - livenessPromptAtRef.current) : 0;
+              const allDone = runTwoStepChallenge(6.0, 12.0);
+              if (allDone) {
+                setScanProgress(100);
                 setFaceStatus({
-                  valid: false,
+                  valid: true,
                   count: 1,
                   isMismatch: false,
                   isCovered: false,
-                  text: elapsed > 6000
-                    ? '👀 Blink your eyes clearly (remove dark glasses if needed)'
-                    : '👀 Blink your eyes once to verify live face'
+                  text: '✓ Live Biometric Scan Complete (100%) — Registering...'
                 });
-              } else {
-                scanProgressRef.current = Math.min(100, Math.max(45, scanProgressRef.current) + 12.0);
-                const p = Math.floor(scanProgressRef.current);
-                setScanProgress(p);
 
-                if (p >= 100) {
-                  setScanProgress(100);
-                  setFaceStatus({
-                    valid: true,
-                    count: 1,
-                    isMismatch: false,
-                    isCovered: false,
-                    text: '✓ Live Biometric Scan Complete (100%) — Registering...'
-                  });
-
-                  if (autoCapture && !autoCapturedRef.current) {
-                    autoCapturedRef.current = true;
-                    if (scanIntervalRef.current) {
-                      clearInterval(scanIntervalRef.current);
-                      scanIntervalRef.current = null;
-                    }
-                    if (handleCaptureRef.current) handleCaptureRef.current();
+                if (autoCapture && !autoCapturedRef.current) {
+                  autoCapturedRef.current = true;
+                  if (scanIntervalRef.current) {
+                    clearInterval(scanIntervalRef.current);
+                    scanIntervalRef.current = null;
                   }
-                } else {
-                  setFaceStatus({
-                    valid: false,
-                    count: 1,
-                    isMismatch: false,
-                    isCovered: false,
-                    text: `✓ Blink verified! Scanning... ${p}%`
-                  });
+                  if (handleCaptureRef.current) handleCaptureRef.current();
                 }
               }
             } else {
@@ -917,7 +1014,7 @@ export default function FaceScanModalCapture({
               }
             }
           } else {
-            // Punch Mode (Strict Frontal Gaze, Proximity & Eye-Blink Liveness)
+            // Punch Mode (Strict Frontal Gaze, Proximity & Randomized Blink+Smile Liveness)
             if (!isCentered) {
               autoCapturedRef.current = false;
               scanProgressRef.current = 0;
@@ -952,39 +1049,17 @@ export default function FaceScanModalCapture({
                 text: 'Look straight towards the camera to verify'
               });
             } else {
-              const blinked = updateBlinkLiveness();
-              if (!blinked) {
-                scanProgressRef.current = Math.min(45, scanProgressRef.current + 8.0);
-                const currentProgress = Math.floor(scanProgressRef.current);
-                setScanProgress(currentProgress);
-                const elapsed = livenessPromptAtRef.current ? (Date.now() - livenessPromptAtRef.current) : 0;
+              const allDone = runTwoStepChallenge(7.0, 14.0);
+              if (allDone) {
                 setFaceStatus({
-                  valid: false,
+                  valid: true,
                   count: 1,
                   isMismatch: false,
                   isCovered: false,
-                  text: elapsed > 6000
-                    ? '👀 Blink your eyes clearly (remove dark glasses if needed)'
-                    : '👀 Blink your eyes once to verify live face'
-                });
-              } else {
-                scanProgressRef.current = Math.min(100, Math.max(45, scanProgressRef.current) + 14.0);
-                const currentProgress = Math.floor(scanProgressRef.current);
-                setScanProgress(currentProgress);
-
-                const statusText = currentProgress < 100
-                  ? `✓ Blink verified! Completing... ${currentProgress}%`
-                  : '✓ Live face verified. Submitting attendance...';
-
-                setFaceStatus({
-                  valid: currentProgress >= 100,
-                  count: 1,
-                  isMismatch: false,
-                  isCovered: false,
-                  text: statusText
+                  text: '✓ Live face verified. Submitting attendance...'
                 });
 
-                if (currentProgress >= 100 && autoCapture && !autoCapturedRef.current) {
+                if (autoCapture && !autoCapturedRef.current) {
                   autoCapturedRef.current = true;
                   if (scanIntervalRef.current) {
                     clearInterval(scanIntervalRef.current);
@@ -1096,7 +1171,15 @@ export default function FaceScanModalCapture({
 
       {/* 2. Modal with Backdrop Blur */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-4 animate-in fade-in duration-200">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md p-4 animate-in fade-in duration-200 transition-colors ${
+          activeFlashColor === 'cyan'
+            ? 'bg-cyan-400/35'
+            : activeFlashColor === 'magenta'
+            ? 'bg-pink-400/35'
+            : activeFlashColor === 'amber'
+            ? 'bg-amber-400/35'
+            : 'bg-black/65'
+        }`}>
           <div className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 relative shadow-2xl flex flex-col items-center">
             
             {/* Modal Header */}

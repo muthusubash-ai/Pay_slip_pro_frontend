@@ -411,6 +411,7 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
   // Face Registration states
   const [regPhoto, setRegPhoto] = useState(null);
   const [regLivenessPhoto, setRegLivenessPhoto] = useState(null);
+  const [regLivenessMeta, setRegLivenessMeta] = useState(null);
   const [regPhotoPreview, setRegPhotoPreview] = useState(null);
   const [regPhotoDescriptor, setRegPhotoDescriptor] = useState(null);
   const [allRegisteredDescriptors, setAllRegisteredDescriptors] = useState([]);
@@ -1397,7 +1398,7 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
     }
   };
 
-  const handlePunchAttendance = async (capturedBlob, liveDescriptor = null, isEarlyCheckout = false, livenessBlob = null) => {
+  const handlePunchAttendance = async (capturedBlob, liveDescriptor = null, isEarlyCheckout = false, livenessBlob = null, livenessMeta = null) => {
     if (!isWithinZone) {
       const distStr = distanceMeters ? (distanceMeters > 1000 ? `${(distanceMeters/1000).toFixed(1)} km` : `${Math.round(distanceMeters)} meters`) : '';
       setNotificationModal({
@@ -1435,6 +1436,9 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
       }
       if (livenessBlob) {
         formData.append('liveness_image', livenessBlob, 'punch_liveness.jpg');
+      }
+      if (livenessMeta) {
+        formData.append('liveness_meta', JSON.stringify(livenessMeta));
       }
 
       const response = await fetch(`${API_BASE_URL}/api/attendance/mark-attendance/`, {
@@ -1508,8 +1512,16 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
           msgLower.includes('early checkout')
         )
       );
+      const isShiftClosedWarning = Boolean(
+        err.message && (
+          msgLower.includes('marked as leave') ||
+          msgLower.includes('tomorrow morning') ||
+          msgLower.includes('shift end time')
+        )
+      );
       const isPunchRuleNotice = err.message && (
         isEarlyCheckoutWarning ||
+        isShiftClosedWarning ||
         err.message.includes('already recorded') || 
         err.message.includes('already complete') ||
         err.message.includes('Check-Out') || 
@@ -1523,13 +1535,15 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
       }
 
       setNotificationModal({
-        type: isEarlyCheckoutWarning ? 'warning' : 'error',
+        type: (isEarlyCheckoutWarning || isShiftClosedWarning) ? 'warning' : 'error',
         title: isFetchError 
           ? 'Server Connection Error' 
           : isSessionExpired
           ? 'Session Expired'
           : isEarlyCheckoutWarning
           ? 'Check-Out Time Not Reached'
+          : isShiftClosedWarning
+          ? 'Shift Ended — Marked as Leave'
           : isPunchRuleNotice 
           ? 'Attendance Punch Notice' 
           : 'Face Verification Failed',
@@ -1643,6 +1657,9 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
       formData.append('face_image', regPhoto, 'registered_face.jpg');
       if (regLivenessPhoto) {
         formData.append('liveness_image', regLivenessPhoto, 'registered_liveness.jpg');
+      }
+      if (regLivenessMeta) {
+        formData.append('liveness_meta', JSON.stringify(regLivenessMeta));
       }
 
       const inviteToken = getAttendanceInvite();
@@ -2155,6 +2172,19 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
               <FileText className="w-3.5 h-3.5" />
               <span>Leave / Permission</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('status')}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'status'
+                  ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white shadow-sm'
+                  : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Status</span>
+            </button>
           </div>
 
           {/* RIGHT ACTIONS: THEME TOGGLE, NOTIFICATIONS, PROFILE */}
@@ -2501,7 +2531,7 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
                       )?.descriptor
                     }
                     currentUserName={currentUser?.name || currentUser?.full_name || 'Employee'}
-                    onFaceCaptured={(blob, descriptorArray, livenessBlob) => handlePunchAttendance(blob, descriptorArray, false, livenessBlob)} 
+                    onFaceCaptured={(blob, descriptorArray, livenessBlob, livenessMeta) => handlePunchAttendance(blob, descriptorArray, false, livenessBlob, livenessMeta)} 
                   />
 
                   {hasCheckedIn && !onPermissionBreak && (
@@ -2521,7 +2551,7 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
                         )?.descriptor
                       }
                       currentUserName={currentUser?.name || currentUser?.full_name || 'Employee'}
-                      onFaceCaptured={(blob, descriptorArray, livenessBlob) => handlePunchAttendance(blob, descriptorArray, true, livenessBlob)} 
+                      onFaceCaptured={(blob, descriptorArray, livenessBlob, livenessMeta) => handlePunchAttendance(blob, descriptorArray, true, livenessBlob, livenessMeta)} 
                     />
                   )}
                 </div>
@@ -2946,8 +2976,9 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
                     ? (prefilledEmployee?.email_conflict_error || 'This email is already assigned to another attendance account. Contact your administrator.')
                     : "Set and confirm your password in Step 2 first to unlock face capture."
                 }
-                onFaceCaptured={(blobOrDataUrl, descriptorArray, livenessBlob) => {
+                onFaceCaptured={(blobOrDataUrl, descriptorArray, livenessBlob, livenessMeta) => {
                   setRegLivenessPhoto(livenessBlob || null);
+                  setRegLivenessMeta(livenessMeta || null);
                   if (descriptorArray && Array.isArray(descriptorArray) && descriptorArray.length === 128) {
                     setRegPhotoDescriptor(descriptorArray);
                   }
@@ -4978,7 +5009,11 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
                           type="button"
                           onClick={() => {
                             setNotifModalOpen(false);
-                            setActiveTab('STATUS');
+                            setActiveTab('status');
+                            fetchMyLeaves();
+                            if (typeof window !== 'undefined') {
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-neutral-900 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 transition-colors cursor-pointer"
                           title="View"
