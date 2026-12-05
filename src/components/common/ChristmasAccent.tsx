@@ -30,7 +30,7 @@ export const ChristmasLogoHat: React.FC<ChristmasLogoHatProps> = ({
     <span
       className={`pointer-events-none select-none absolute z-20 inline-flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.4)] ${dims} ${className}`}
       style={{ animation: 'payslip-hat-sway 2.8s ease-in-out infinite' }}
-      title="Merry Christmas & Happy Holidays!"
+      title="Merry Christmas"
       aria-hidden="true"
     >
       <style>{`
@@ -268,7 +268,7 @@ export const ChristmasSnowfall: React.FC<ChristmasSnowfallProps> = ({
         className="pointer-events-none fixed inset-0 z-30 overflow-hidden select-none"
         aria-hidden="true"
       >
-      <style>{`
+        <style>{`
         @keyframes payslip-snowfall {
           0% {
             transform: translate3d(0, -8vh, 0) rotate(0deg);
@@ -281,27 +281,27 @@ export const ChristmasSnowfall: React.FC<ChristmasSnowfallProps> = ({
           }
         }
       `}</style>
-      {flakes.map((flake, idx) => (
-        <span
-          key={idx}
-          style={{
-            position: 'absolute',
-            top: '-24px',
-            left: flake.left,
-            fontSize: `${flake.size}px`,
-            opacity: flake.opacity,
-            color: isDark ? '#BAE6FD' : '#0284C7',
-            textShadow: isDark
-              ? '0 0 6px rgba(186, 230, 253, 0.55)'
-              : '0 0 4px rgba(14, 165, 233, 0.25)',
-            animation: `payslip-snowfall ${flake.duration} linear infinite`,
-            animationDelay: flake.delay,
-            willChange: 'transform',
-          }}
-        >
-          ❄
-        </span>
-      ))}
+        {flakes.map((flake, idx) => (
+          <span
+            key={idx}
+            style={{
+              position: 'absolute',
+              top: '-24px',
+              left: flake.left,
+              fontSize: `${flake.size}px`,
+              opacity: flake.opacity,
+              color: isDark ? '#BAE6FD' : '#0284C7',
+              textShadow: isDark
+                ? '0 0 6px rgba(186, 230, 253, 0.55)'
+                : '0 0 4px rgba(14, 165, 233, 0.25)',
+              animation: `payslip-snowfall ${flake.duration} linear infinite`,
+              animationDelay: flake.delay,
+              willChange: 'transform',
+            }}
+          >
+            ❄
+          </span>
+        ))}
       </div>
     </>
   );

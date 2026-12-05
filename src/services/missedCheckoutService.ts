@@ -76,12 +76,22 @@ export async function listMissedCheckouts(): Promise<MissedCheckout[]> {
   }
 }
 
-export async function updateAttendanceCheckout(id: number, checkOut: string) {
+export async function updateAttendanceCheckout(
+  id: number | null,
+  checkOut: string,
+  employeeId?: number | null,
+  date?: string | null
+) {
+  const payload: Record<string, unknown> = { check_out: checkOut };
+  if (id) payload.id = id;
+  if (employeeId) payload.employee_id = employeeId;
+  if (date) payload.date = date;
+
   try {
-    await api.post(updateCheckoutEndpoint, { id, check_out: checkOut }, attendanceApiConfig);
+    return (await api.post(updateCheckoutEndpoint, payload, attendanceApiConfig)).data;
   } catch (err) {
     try {
-      await api.post('/attendance/update-checkout/', { id, check_out: checkOut });
+      return (await api.post('/attendance/update-checkout/', payload)).data;
     } catch {
       throw err;
     }

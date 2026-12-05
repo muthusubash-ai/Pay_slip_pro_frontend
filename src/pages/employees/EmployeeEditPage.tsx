@@ -51,6 +51,7 @@ export function EmployeeEditPage() {
   };
 
   const [form, setForm] = useState({
+    employee_code: '',
     full_name: '',
     email: '',
     phone: '',
@@ -78,6 +79,7 @@ export function EmployeeEditPage() {
   useEffect(() => {
     if (emp) {
       setForm({
+        employee_code: emp.employee_code || '',
         full_name: emp.full_name,
         email: emp.email,
         phone: emp.phone || '',
@@ -106,7 +108,7 @@ export function EmployeeEditPage() {
 
   const handleChange = (
     field: string,
-    type: 'text' | 'alphabets' | 'digits' | 'phone' | 'alphanumeric' | 'decimal' = 'text'
+    type: 'text' | 'alphabets' | 'digits' | 'phone' | 'alphanumeric' | 'code' | 'decimal' = 'text'
   ) => (e: React.ChangeEvent<HTMLInputElement>) => {
     let val = e.target.value;
     if (type === 'alphabets') {
@@ -117,11 +119,20 @@ export function EmployeeEditPage() {
       val = val.replace(/[^\d+]/g, '').slice(0, 15);
     } else if (type === 'alphanumeric') {
       val = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    } else if (type === 'code') {
+      val = val.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
     } else if (type === 'decimal') {
       val = val.replace(/[^0-9.]/g, '').replace(/(\..*?)\..*/g, '$1');
     }
     setForm((prev) => ({ ...prev, [field]: val }));
   };
+
+  const normalizedCode = form.employee_code.trim().toUpperCase();
+  const codeConflict = normalizedCode
+    ? existingEmployees.find(
+        (e) => e.id !== Number(id) && e.employee_code && e.employee_code.trim().toUpperCase() === normalizedCode
+      )
+    : null;
 
   const normalizedEmail = form.email.trim().toLowerCase();
   const emailConflict = normalizedEmail
@@ -133,8 +144,12 @@ export function EmployeeEditPage() {
   const handleSubmit = () => {
     setError('');
     const trimmedFullName = form.full_name.trim();
-    if (!trimmedFullName || !form.email || !form.date_of_joining) {
-      setError('Full name, email, and Date of Joining are required.');
+    if (!normalizedCode || !trimmedFullName || !form.email || !form.date_of_joining) {
+      setError('Employee ID, full name, email, and Date of Joining are required.');
+      return;
+    }
+    if (codeConflict) {
+      setError(`Employee ID '${normalizedCode}' already exists (${codeConflict.full_name}). Please choose a unique Employee ID.`);
       return;
     }
     if (emailConflict) {
@@ -158,6 +173,7 @@ export function EmployeeEditPage() {
       {
         id: Number(id),
         data: {
+          employee_code: normalizedCode,
           full_name: trimmedFullName,
           email: form.email,
           phone: form.phone || undefined,
@@ -186,6 +202,9 @@ export function EmployeeEditPage() {
         onError: (err: unknown) => {
           const errData = (err as any)?.response?.data;
           let msg = errData?.detail;
+          if (!msg && errData?.employee_code) {
+            msg = Array.isArray(errData.employee_code) ? errData.employee_code[0] : String(errData.employee_code);
+          }
           if (!msg && errData?.email) {
             msg = Array.isArray(errData.email) ? errData.email[0] : String(errData.email);
           }
@@ -211,6 +230,23 @@ export function EmployeeEditPage() {
       <GlassCard>
         <h3 className="text-lg font-semibold mb-4">{t('employees.personalInfo', 'Personal Information')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <AnimatedInput
+              label={`${t('employees.employeeCode', 'Employee Code')} *`}
+              placeholder="EMP001"
+              value={form.employee_code}
+              onChange={handleChange('employee_code', 'code')}
+            />
+            {codeConflict ? (
+              <p className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                <span>⚠️ Employee ID '{normalizedCode}' is already assigned to {codeConflict.full_name}.</span>
+              </p>
+            ) : normalizedCode && emp.employee_code && normalizedCode !== emp.employee_code.trim().toUpperCase() ? (
+              <p className="mt-1 text-xs font-medium text-sky-600 dark:text-sky-400">
+                Biometric portal ID will automatically sync from {emp.employee_code} to {normalizedCode} without affecting registered face or attendance history.
+              </p>
+            ) : null}
+          </div>
           <AnimatedInput label={`${t('employees.fullName', 'Full Name')} *`} value={form.full_name} onChange={handleChange('full_name', 'alphabets')} />
           <div>
             <AnimatedInput label={`${t('employees.email', 'Email')} *`} type="email" value={form.email} onChange={handleChange('email')} />

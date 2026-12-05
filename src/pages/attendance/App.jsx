@@ -1520,9 +1520,13 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
           msgLower.includes('shift end time')
         )
       );
+      const isShiftTimeEndedWarning = Boolean(
+        err.message && msgLower.includes('shift time') && msgLower.includes('already ended')
+      );
       const isPunchRuleNotice = err.message && (
         isEarlyCheckoutWarning ||
         isShiftClosedWarning ||
+        isShiftTimeEndedWarning ||
         err.message.includes('already recorded') || 
         err.message.includes('already complete') ||
         err.message.includes('Check-Out') || 
@@ -1536,7 +1540,7 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
       }
 
       setNotificationModal({
-        type: (isEarlyCheckoutWarning || isShiftClosedWarning) ? 'warning' : 'error',
+        type: (isEarlyCheckoutWarning || isShiftClosedWarning || isShiftTimeEndedWarning) ? 'warning' : 'error',
         title: isFetchError 
           ? 'Server Connection Error' 
           : isSessionExpired
@@ -1545,6 +1549,8 @@ export default function AttendanceCheckIn({ initialTab = 'punch' }) {
           ? 'Check-Out Time Not Reached'
           : isShiftClosedWarning
           ? 'Shift Ended — Marked as Leave'
+          : isShiftTimeEndedWarning
+          ? 'Shift Time Ended'
           : isPunchRuleNotice 
           ? 'Attendance Punch Notice' 
           : 'Face Verification Failed',

@@ -105,6 +105,40 @@ function computeDisplayStatuses(
   return { display, convertedDates };
 }
 
+function to24HourInput(timeStr?: string | null, fallback = '09:30'): string {
+  if (!timeStr) return fallback;
+  const trimmed = timeStr.trim();
+  const match12 = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (match12) {
+    let h = parseInt(match12[1], 10);
+    const m = match12[2];
+    const period = match12[3].toUpperCase();
+    if (period === 'PM' && h < 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${m}`;
+  }
+  const match24 = trimmed.match(/^([01]?\d|2[0-3]):([0-5]\d)/);
+  if (match24) {
+    return `${String(parseInt(match24[1], 10)).padStart(2, '0')}:${match24[2]}`;
+  }
+  return fallback;
+}
+
+function extractApiErrorMessage(err: unknown, fallback: string): string {
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (Array.isArray(data) && data.length > 0) return String(data[0]);
+  if (typeof data === 'string' && data.trim()) return data;
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj.detail === 'string') return obj.detail;
+    if (typeof obj.error === 'string') return obj.error;
+    if (Array.isArray(obj.non_field_errors) && obj.non_field_errors.length > 0) {
+      return String(obj.non_field_errors[0]);
+    }
+  }
+  return fallback;
+}
+
 function formatDate(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -138,7 +172,7 @@ export function AttendancePage() {
   const [companyWeekOffDates, setCompanyWeekOffDates] = useState<Set<string>>(new Set());
   const [showBiometricTimesheet, setShowBiometricTimesheet] = useState<boolean>(false);
   const [leaveActionBusy, setLeaveActionBusy] = useState<number | null>(null);
-  const [editingCheckoutId, setEditingCheckoutId] = useState<number | null>(null);
+  const [editingCheckoutDate, setEditingCheckoutDate] = useState<string | null>(null);
   const [checkoutTimeInput, setCheckoutTimeInput] = useState('');
   const [checkoutActionBusy, setCheckoutActionBusy] = useState(false);
   const [editingCheckinDate, setEditingCheckinDate] = useState<string | null>(null);
@@ -333,7 +367,13 @@ export function AttendancePage() {
       const numId = parseInt(paramCheckoutId, 10);
       if (!isNaN(numId)) {
         setShowBiometricTimesheet(true);
-        setEditingCheckoutId(numId);
+        for (const [d, rec] of biometricMap.entries()) {
+          if (rec.bio_record_id === numId) {
+            setEditingCheckoutDate(d);
+            setCheckoutTimeInput(to24HourInput(rec.check_out, '18:30'));
+            break;
+          }
+        }
       }
     }
     const paramCheckinId = searchParams.get('checkin_id');
@@ -347,9 +387,9 @@ export function AttendancePage() {
       if (!isNaN(numId)) {
         setShowBiometricTimesheet(true);
         for (const [d, rec] of biometricMap.entries()) {
-          if (rec.bio_record_id === numId || rec.id === numId) {
+          if (rec.bio_record_id === numId) {
             setEditingCheckinDate(d);
-            setCheckinTimeInput(rec.check_in ? rec.check_in.slice(0, 5) : '09:30');
+            setCheckinTimeInput(to24HourInput(rec.check_in, '09:30'));
             break;
           }
         }
@@ -422,15 +462,15 @@ export function AttendancePage() {
       await refetchReadiness();
       setEditingCheckinDate(null);
       setSuccess('Check-in time updated.');
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Unable to update check-in time. Please try again.');
+    } catch (err: unknown) {
+      setError(extractApiErrorMessage(err, 'Unable to update check-in time. Please try again.'));
     } finally {
       setCheckinActionBusy(false);
     }
   };
 
   // HR correcting a forgotten punch-out directly from the Biometric Timesheet
-  const handleSaveCheckoutTime = async (bioRecordId: number) => {
+  const handleSaveCheckoutTime = async (dateStr: string, bioRecordId?: number | null) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(checkoutTimeInput)) {
       setError('Enter the check-out time in HH:MM (24-hour) format.');
       return;
@@ -438,12 +478,24 @@ export function AttendancePage() {
     setCheckoutActionBusy(true);
     setError('');
     try {
-      await updateAttendanceCheckout(bioRecordId, checkoutTimeInput);
+      await updateAttendanceCheckout(
+        bioRecordId || null,
+        checkoutTimeInput,
+        selectedEmployee,
+        dateStr
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['leave-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance-readiness'] }),
+      ]);
       await refetchAttendance();
-      setEditingCheckoutId(null);
+      await refetchSummary();
+      await refetchReadiness();
+      setEditingCheckoutDate(null);
       setSuccess('Check-out time updated.');
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Unable to update check-out time. Please try again.');
+    } catch (err: unknown) {
+      setError(extractApiErrorMessage(err, 'Unable to update check-out time. Please try again.'));
     } finally {
       setCheckoutActionBusy(false);
     }
@@ -1328,7 +1380,7 @@ export function AttendancePage() {
                                   <button
                                     type="button"
                                     disabled={checkinActionBusy}
-                                    onClick={() => handleSaveCheckinTime(dateStr, bio?.bio_record_id || bio?.id)}
+                                    onClick={() => handleSaveCheckinTime(dateStr, bio?.bio_record_id || null)}
                                     className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
                                   >
                                     Save
@@ -1348,7 +1400,7 @@ export function AttendancePage() {
                                     type="button"
                                     onClick={() => {
                                       setEditingCheckinDate(dateStr);
-                                      setCheckinTimeInput(bio.check_in ? bio.check_in.slice(0, 5) : '09:30');
+                                      setCheckinTimeInput(to24HourInput(bio.check_in, '09:30'));
                                       setError('');
                                     }}
                                     className="text-[10px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 underline cursor-pointer"
@@ -1377,7 +1429,7 @@ export function AttendancePage() {
                               )}
                             </td>
                             <td className="py-2.5 px-3 font-mono font-medium text-rose-600 dark:text-rose-400">
-                              {editingCheckoutId === (bio?.bio_record_id || bio?.id) ? (
+                              {editingCheckoutDate === dateStr ? (
                                 <div className="flex items-center gap-1">
                                   <input
                                     type="time"
@@ -1388,14 +1440,14 @@ export function AttendancePage() {
                                   <button
                                     type="button"
                                     disabled={checkoutActionBusy}
-                                    onClick={() => handleSaveCheckoutTime((bio?.bio_record_id || bio?.id) as number)}
+                                    onClick={() => handleSaveCheckoutTime(dateStr, bio?.bio_record_id || null)}
                                     className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
                                   >
                                     Save
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setEditingCheckoutId(null)}
+                                    onClick={() => setEditingCheckoutDate(null)}
                                     className="px-2 py-0.5 rounded border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-[11px] font-semibold cursor-pointer"
                                   >
                                     Cancel
@@ -1404,26 +1456,24 @@ export function AttendancePage() {
                               ) : bio?.check_out ? (
                                 <div className="inline-flex items-center gap-1.5">
                                   <span>🔴 {bio.check_out}</span>
-                                  {(bio?.bio_record_id || bio?.id) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingCheckoutId((bio.bio_record_id || bio.id) as number);
-                                        setCheckoutTimeInput(bio.check_out ? bio.check_out.slice(0, 5) : '18:30');
-                                        setError('');
-                                      }}
-                                      className="text-[10px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 underline cursor-pointer"
-                                      title="Edit punch-out time"
-                                    >
-                                      Edit
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingCheckoutDate(dateStr);
+                                      setCheckoutTimeInput(to24HourInput(bio.check_out, '18:30'));
+                                      setError('');
+                                    }}
+                                    className="text-[10px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 underline cursor-pointer"
+                                    title="Edit punch-out time"
+                                  >
+                                    Edit
+                                  </button>
                                 </div>
-                              ) : bio?.check_in && (bio?.bio_record_id || bio?.id) ? (
+                              ) : bio?.check_in ? (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setEditingCheckoutId((bio.bio_record_id || bio.id) as number);
+                                    setEditingCheckoutDate(dateStr);
                                     setCheckoutTimeInput('18:30');
                                     setError('');
                                   }}
