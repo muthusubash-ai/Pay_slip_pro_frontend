@@ -318,9 +318,8 @@ export default function FaceScanModalCapture({
 
     const livenessBlob = blinkFrameBlobRef.current || captureVideoBlobSync(video, 0.80);
     const livenessMeta = {
-      challenge_order: challengeOrderRef.current,
+      challenge_order: 'blink_only',
       blink_ok: blinkStateRef.current === 'blinked',
-      smile_ok: smileOkRef.current,
       flash_color: flashColorRef.current,
     };
     // Stop camera and close scan modal IMMEDIATELY so the green circle completes and modal disappears without lag
@@ -859,85 +858,24 @@ export default function FaceScanModalCapture({
             return false;
           };
 
-          const updateSmileLiveness = () => {
-            if (smileOkRef.current) return true;
-            const mouth = det.landmarks && typeof det.landmarks.getMouth === 'function' ? det.landmarks.getMouth() : null;
-            if (!mouth || mouth.length < 7) return false;
-            const mouthWidth = Math.hypot(mouth[6].x - mouth[0].x, mouth[6].y - mouth[0].y);
-            const mwRatio = mouthWidth / Math.max(1, box.width || 100);
-            if (mouthSamplesRef.current.length < 4) {
-              mouthSamplesRef.current.push(mwRatio);
-              mouthBaselineRef.current =
-                mouthSamplesRef.current.reduce((s, v) => s + v, 0) / mouthSamplesRef.current.length;
-              return false;
-            }
-            const base = mouthBaselineRef.current || 0.36;
-            if (mwRatio >= base * 1.075 || mwRatio >= 0.44) {
-              smileOkRef.current = true;
-              if (!blinkFrameBlobRef.current) {
-                const syncBlob = captureVideoBlobSync(video, 0.82);
-                if (syncBlob) blinkFrameBlobRef.current = syncBlob;
-              }
-              return true;
-            }
-            return false;
-          };
-
           const runTwoStepChallenge = (stepInc, finishInc) => {
-            const order = challengeOrderRef.current;
             const blinkDone = blinkStateRef.current === 'blinked';
-            const smileDone = smileOkRef.current;
             const elapsed = livenessPromptAtRef.current ? (Date.now() - livenessPromptAtRef.current) : 0;
 
-            if (order === 'blink_then_smile') {
-              if (!blinkDone) {
-                updateBlinkLiveness();
-                scanProgressRef.current = Math.min(35, scanProgressRef.current + stepInc);
-                setScanProgress(Math.floor(scanProgressRef.current));
-                setFaceStatus({
-                  valid: false, count: 1, isMismatch: false, isCovered: false,
-                  text: elapsed > 6000
-                    ? '👀 Step 1/2: Blink clearly (remove dark glasses if needed)'
-                    : '👀 Step 1/2: Blink your eyes once',
-                });
-                return false;
-              }
-              if (!smileDone) {
-                updateSmileLiveness();
-                scanProgressRef.current = Math.min(70, Math.max(35, scanProgressRef.current) + stepInc);
-                setScanProgress(Math.floor(scanProgressRef.current));
-                setFaceStatus({
-                  valid: false, count: 1, isMismatch: false, isCovered: false,
-                  text: '😊 Step 2/2: Smile slightly to verify',
-                });
-                return false;
-              }
-            } else {
-              if (!smileDone) {
-                updateSmileLiveness();
-                scanProgressRef.current = Math.min(35, scanProgressRef.current + stepInc);
-                setScanProgress(Math.floor(scanProgressRef.current));
-                setFaceStatus({
-                  valid: false, count: 1, isMismatch: false, isCovered: false,
-                  text: '😊 Step 1/2: Smile slightly to verify',
-                });
-                return false;
-              }
-              if (!blinkDone) {
-                updateBlinkLiveness();
-                scanProgressRef.current = Math.min(70, Math.max(35, scanProgressRef.current) + stepInc);
-                setScanProgress(Math.floor(scanProgressRef.current));
-                setFaceStatus({
-                  valid: false, count: 1, isMismatch: false, isCovered: false,
-                  text: elapsed > 6000
-                    ? '👀 Step 2/2: Blink clearly (remove dark glasses if needed)'
-                    : '👀 Step 2/2: Blink your eyes once',
-                });
-                return false;
-              }
+            if (!blinkDone) {
+              updateBlinkLiveness();
+              scanProgressRef.current = Math.min(60, scanProgressRef.current + stepInc);
+              setScanProgress(Math.floor(scanProgressRef.current));
+              setFaceStatus({
+                valid: false, count: 1, isMismatch: false, isCovered: false,
+                text: elapsed > 6000
+                  ? '👀 Blink your eyes clearly (remove dark glasses if needed)'
+                  : '👀 Blink your eyes once to verify live face',
+              });
+              return false;
             }
 
-            // Step 3: Brief 300ms random screen-color flash reflection check
+            // Brief 300ms random screen-color flash reflection check
             if (!flashColorRef.current) {
               const palette = ['cyan', 'magenta', 'amber'];
               const chosen = palette[Math.floor(Math.random() * palette.length)];
@@ -947,11 +885,11 @@ export default function FaceScanModalCapture({
             }
             const flashElapsed = flashStartedAtRef.current ? (Date.now() - flashStartedAtRef.current) : 0;
             if (flashElapsed < 300) {
-              scanProgressRef.current = Math.min(92, Math.max(70, scanProgressRef.current) + finishInc);
+              scanProgressRef.current = Math.min(92, Math.max(60, scanProgressRef.current) + finishInc);
               setScanProgress(Math.floor(scanProgressRef.current));
               setFaceStatus({
                 valid: false, count: 1, isMismatch: false, isCovered: false,
-                text: '✨ Verifying live face reflection...',
+                text: '✨ Verifying live face...',
               });
               return false;
             }
